@@ -31,7 +31,7 @@ MUSIC_ENABLED_ENV="${MUSIC_ENABLED:-}"
 
 SUBCOMMAND="${1:-deploy}"
 case "$SUBCOMMAND" in
-  deploy|check|down|logs|status) shift ;;
+  deploy|check|down|logs|status) if [[ $# -gt 0 ]]; then shift; fi ;;
   -*) SUBCOMMAND="deploy" ;;
   *) echo "deploy.sh: unknown subcommand '$SUBCOMMAND' (expected deploy|check|down|logs|status)" >&2; exit 2 ;;
 esac
@@ -83,11 +83,13 @@ die()  { err "$*"; exit 1; }
 ok()   { printf '%s %s[ OK ]%s  %s\n' "$(date '+%H:%M:%S')" "$C_GREEN" "$C_RESET" "$*"; }
 
 on_error() {
-  local rc=$?
-  err "deploy failed (exit $rc) at line ${BASH_LINENO:-?}${FUNCNAME:+ in ${FUNCNAME}}"
+  # NOTE: no `local` here — at top level it is an error, which used to kill
+  # this handler silently and made failures look like "nothing happened".
+  _specter_rc=$?
+  err "deploy failed (exit $_specter_rc) at line ${BASH_LINENO:-?}"
   err "Re-run with more verbosity:  bash -x deploy.sh ${ORIG_ARGS:-}"
   err "If the stack came up partially, inspect it with:  ./deploy.sh logs"
-  exit "$rc"
+  exit "$_specter_rc"
 }
 trap on_error ERR
 
@@ -148,26 +150,26 @@ while [[ $# -gt 0 ]]; do
     --with-music) FLAG_MUSIC="true" ;;
     --no-music) FLAG_MUSIC="false" ;;
     --music=*) FLAG_MUSIC="${1#*=}" ;;
-    --music) shift; FLAG_MUSIC="${1:-}" ;;
-    --port) shift; HOST_PORT_FLAG="${1:-}" ;;
+    --music) shift; [[ $# -gt 0 ]] || die "--music requires a value"; FLAG_MUSIC="$1" ;;
+    --port) shift; [[ $# -gt 0 ]] || die "--port requires a value"; HOST_PORT_FLAG="$1" ;;
     --port=*) HOST_PORT_FLAG="${1#*=}" ;;
-    --domain) shift; DOMAIN_FLAG="${1:-}" ;;
+    --domain) shift; [[ $# -gt 0 ]] || die "--domain requires a value"; DOMAIN_FLAG="$1" ;;
     --domain=*) DOMAIN_FLAG="${1#*=}" ;;
-    --redirect-uri) shift; REDIRECT_URI_FLAG="${1:-}" ;;
+    --redirect-uri) shift; [[ $# -gt 0 ]] || die "--redirect-uri requires a value"; REDIRECT_URI_FLAG="$1" ;;
     --redirect-uri=*) REDIRECT_URI_FLAG="${1#*=}" ;;
-    --discord-token) shift; TOKEN_FLAG="${1:-}" ;;
+    --discord-token) shift; [[ $# -gt 0 ]] || die "--discord-token requires a value"; TOKEN_FLAG="$1" ;;
     --discord-token=*) TOKEN_FLAG="${1#*=}" ;;
-    --discord-client-id) shift; CLIENT_ID_FLAG="${1:-}" ;;
+    --discord-client-id) shift; [[ $# -gt 0 ]] || die "--discord-client-id requires a value"; CLIENT_ID_FLAG="$1" ;;
     --discord-client-id=*) CLIENT_ID_FLAG="${1#*=}" ;;
-    --discord-client-secret) shift; CLIENT_SECRET_FLAG="${1:-}" ;;
+    --discord-client-secret) shift; [[ $# -gt 0 ]] || die "--discord-client-secret requires a value"; CLIENT_SECRET_FLAG="$1" ;;
     --discord-client-secret=*) CLIENT_SECRET_FLAG="${1#*=}" ;;
-    --env-file) shift; ENV_FILE_INPUT="${1:-}" ;;
+    --env-file) shift; [[ $# -gt 0 ]] || die "--env-file requires a value"; ENV_FILE_INPUT="$1" ;;
     --env-file=*) ENV_FILE_INPUT="${1#*=}" ;;
-    --project-name) shift; PROJECT_NAME="${1:-}" ;;
+    --project-name) shift; [[ $# -gt 0 ]] || die "--project-name requires a value"; PROJECT_NAME="$1" ;;
     --project-name=*) PROJECT_NAME="${1#*=}" ;;
-    --swap-size) shift; SWAP_MB="${1:-}" ;;
+    --swap-size) shift; [[ $# -gt 0 ]] || die "--swap-size requires a value"; SWAP_MB="$1" ;;
     --swap-size=*) SWAP_MB="${1#*=}" ;;
-    --health-timeout) shift; HEALTH_TIMEOUT="${1:-}" ;;
+    --health-timeout) shift; [[ $# -gt 0 ]] || die "--health-timeout requires a value"; HEALTH_TIMEOUT="$1" ;;
     --health-timeout=*) HEALTH_TIMEOUT="${1#*=}" ;;
     --non-interactive) NONINTERACTIVE=1 ;;
     -y|--yes) ASSUME_YES=1; NONINTERACTIVE=1 ;;
@@ -178,7 +180,7 @@ while [[ $# -gt 0 ]]; do
     -h|--help) usage; exit 0 ;;
     *) err "unknown option: $1"; usage >&2; exit 2 ;;
   esac
-  shift
+  if [[ $# -gt 0 ]]; then shift; fi
 done
 
 case "$FLAG_MUSIC" in ""|true|false) ;; *) die "--music must be true or false (got '$FLAG_MUSIC')" ;; esac
@@ -364,9 +366,21 @@ compose_version_ok() {
   docker_cli_present && docker compose version >/dev/null 2>&1
 }
 
+standalone_compose_v2() {
+  command -v docker-compose >/dev/null 2>&1 || return 1
+  local v=""
+  v="$(docker-compose version --short 2>/dev/null || true)"
+  [[ -n "$v" ]] || v="$(docker-compose version 2>/dev/null || true)"
+  case "$v" in
+    v[2-9]*|[2-9]*) return 0 ;;
+    *"Compose version v[2-9]"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 detect_compose() {
   if compose_version_ok; then COMPOSE_CMD=(docker compose); return 0; fi
-  if command -v docker-compose >/dev/null 2>&1; then COMPOSE_CMD=(docker-compose); return 0; fi
+  if standalone_compose_v2; then COMPOSE_CMD=(docker-compose); return 0; fi
   return 1
 }
 
@@ -390,7 +404,8 @@ install_compose_linux() {
   log "Installing Docker Compose plugin…"
   if command -v apt-get >/dev/null 2>&1; then
     $SUDO apt-get update -qq || true
-    $SUDO apt-get install -y -qq docker-compose-plugin && return 0 || warn "apt docker-compose-plugin failed; trying standalone binary"
+    $SUDO apt-get install -y -qq docker-compose-plugin && return 0 || true
+    $SUDO apt-get install -y -qq docker-compose-v2 && return 0 || warn "apt compose packages failed; trying standalone binary"
   elif command -v dnf >/dev/null 2>&1; then
     $SUDO dnf install -y -q docker-compose-plugin && return 0 || warn "dnf docker-compose-plugin failed; trying standalone binary"
   elif command -v yum >/dev/null 2>&1; then
@@ -410,6 +425,7 @@ install_compose_linux() {
   tmp="$TMPDIR_WORK/docker-compose"
   curl -fsSL "https://github.com/docker/compose/releases/download/$ver/docker-compose-$res" -o "$tmp" || die "docker-compose download failed"
   $SUDO install -m 0755 "$tmp" /usr/local/bin/docker-compose || die "installing docker-compose binary failed"
+  hash -r 2>/dev/null || true
 }
 
 start_docker() {
@@ -779,7 +795,7 @@ check_port_free() {
   local port="$1"
   port_listening "$port" || return 0
   # Is it already our own stack publishing this port? Then redeploy is fine.
-  if docker_cli_present && docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -q ":${port}->"; then
+  if docker_cli_present && docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -qE "^${PROJECT_NAME}-[^ ]+ .*[:.]${port}->"; then
     log "Port $port is already published by a running container (likely a previous Specter deploy) — Compose will recreate it."
     return 0
   fi
@@ -787,7 +803,7 @@ check_port_free() {
     warn "Port $port is already in use by another process. Use --port to pick a free one."
     return 0
   fi
-  die "Port $port is already in use by another process. Free it, or re-run with --port <free-port>."
+  die "Port $port is already in use by another process. Fix: set DASHBOARD_HOST_PORT=<free-port> in $ENV_FILE (or pass --port <free-port>), then re-run. If you reach the dashboard through a tunnel/proxy, point it at the new port too."
 }
 
 # --------------------------------------------------------------------------
