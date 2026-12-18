@@ -19,7 +19,6 @@ type Config struct {
 	DashboardPort         int
 	DashboardSessionKey   string
 	YTDLPPath             string // used by the media-download commands (not music)
-	YTDLPCOOKIESFile      string // optional cookies.txt for yt-dlp (YouTube bot-checks datacenter IPs without it)
 	LogLevel              string
 	Environment           string
 	DevGuildID            string // optional: register commands to this guild for instant updates
@@ -55,7 +54,6 @@ func Load() (*Config, error) {
 	v.SetDefault("DASHBOARD_PORT", 8080)
 	v.SetDefault("DISCORD_REDIRECT_URI", "http://localhost:8080/auth/callback")
 	v.SetDefault("YTDLP_PATH", "yt-dlp")
-	v.SetDefault("YTDLP_COOKIES_FILE", "")
 	v.SetDefault("LOG_LEVEL", "info")
 	v.SetDefault("ENVIRONMENT", "production")
 	v.SetDefault("DATABASE_MAX_CONNS", 10)
@@ -81,7 +79,6 @@ func Load() (*Config, error) {
 		DashboardPort:         v.GetInt("DASHBOARD_PORT"),
 		DashboardSessionKey:   v.GetString("DASHBOARD_SESSION_SECRET"),
 		YTDLPPath:             v.GetString("YTDLP_PATH"),
-		YTDLPCOOKIESFile:      v.GetString("YTDLP_COOKIES_FILE"),
 		LogLevel:              v.GetString("LOG_LEVEL"),
 		Environment:           v.GetString("ENVIRONMENT"),
 		DevGuildID:            v.GetString("DEV_GUILD_ID"),

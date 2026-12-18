@@ -45,8 +45,4 @@ func Register(r *core.Router) {
 		Name: "tiktokdownload", Description: "Download a TikTok video",
 		Options: []*discordgo.ApplicationCommandOption{{Type: discordgo.ApplicationCommandOptionString, Name: "url", Description: "TikTok URL", Required: true}},
 	}})
-	r.Register(core.Command{Group: group, Handler: handleYTDownload, Def: &discordgo.ApplicationCommand{
-		Name: "ytdownload", Description: "Download a YouTube video (<=720p)",
-		Options: []*discordgo.ApplicationCommandOption{{Type: discordgo.ApplicationCommandOptionString, Name: "url", Description: "YouTube URL", Required: true}},
-	}})
 }

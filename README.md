@@ -234,9 +234,6 @@ SPOTIFY_CLIENT_ID=
 SPOTIFY_CLIENT_SECRET=
 LOG_LEVEL=info
 ENVIRONMENT=production
-# Optional: cookies.txt for /ytdownload behind YouTube's datacenter-IP bot
-# check (see .env.example). TikTok downloads work without it.
-YTDLP_COOKIES_FILE=
 # Optional: scope command registration to one guild for instant dev iteration.
 DEV_GUILD_ID=
 # Optional: channel for bot-level guild join/leave logging.

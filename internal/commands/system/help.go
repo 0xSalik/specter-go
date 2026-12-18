@@ -31,7 +31,7 @@ var categories = []category{
 		"/advice": "Random advice", "/fact": "Random fact", "/flip": "Coin flip", "/cat": "Cat image",
 		"/dog": "Dog image", "/capybara": "Capybara image", "/meme": "Random meme", "/wiki": "Wikipedia",
 		"/uwuify": "uwuify text", "/tweet": "Fake tweet", "/threats": "Stern warnings",
-		"/urmom": "Yo-mama joke", "/tiktokdownload": "Download TikTok", "/ytdownload": "Download YouTube",
+		"/urmom": "Yo-mama joke", "/tiktokdownload": "Download TikTok",
 	}},
 	{Key: "user", Title: "User", Description: "User utilities.", Commands: map[string]string{
 		"/avatar": "Show avatar", "/userinfo": "User information", "/together": "Watch Together",

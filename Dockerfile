@@ -27,7 +27,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build \
 FROM alpine:3.19
 
 # ca-certificates: HTTPS to Discord/external APIs.
-# ffmpeg + python3 + yt-dlp: /tiktok and /ytdownload media commands (music is
+# ffmpeg + python3 + yt-dlp: /tiktokdownload media command (music is
 # handled by the separate Lavalink node, not this image).
 # Rank-card and tweet fonts are embedded in the binary (internal/textfont),
 # so no system font package is needed in this image.
