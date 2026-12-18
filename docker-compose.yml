@@ -1,16 +1,40 @@
+# Specter stack: bot + dashboard, PostgreSQL, and (optionally) Lavalink.
+#
+# Music is behind the "music" Compose profile because Lavalink is a JVM that
+# needs ~1 GB of heap. Two supported ways to run:
+#
+#   Full stack (music on, needs ≳2 GB RAM):
+#     docker compose --profile music up -d --build
+#
+#   Low-memory (music OFF, fits a 1 GB host) — set in .env:
+#     MUSIC_ENABLED=false
+#     COMPOSE_PROFILES=
+#     docker compose up -d --build
+#
+# ./deploy.sh sets both values for you based on the host's RAM.
+# The bot also retries its Lavalink connection with backoff, so specter does
+# not need a depends_on edge to the lavalink service.
+
 services:
   specter:
     build: .
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "${DASHBOARD_HOST_PORT:-8080}:8080"
     environment:
       DISCORD_TOKEN: ${DISCORD_TOKEN}
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET}
       DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI:-http://localhost:8080/auth/callback}
-      # DB and Lavalink hosts are wired to the compose network — do NOT change.
+      # DB host is wired to the compose network — do NOT change.
       DATABASE_URL: postgres://specter:${POSTGRES_PASSWORD:-specter}@postgres:5432/specter?sslmode=disable
+      DATABASE_MAX_CONNS: ${DATABASE_MAX_CONNS:-10}
+      # Soft Go heap limit so the GC trades CPU for RAM on small hosts.
+      GOMEMLIMIT: ${GOMEMLIMIT:-512MiB}
+      # Music module switch. false = never contact Lavalink, no music
+      # commands/player. Pair with COMPOSE_PROFILES= (below) so the JVM
+      # container is not started either.
+      MUSIC_ENABLED: ${MUSIC_ENABLED:-true}
       LAVALINK_ADDRESS: lavalink:2333
       LAVALINK_SECURE: "false"
       DASHBOARD_PORT: 8080
@@ -21,17 +45,19 @@ services:
       ENVIRONMENT: ${ENVIRONMENT:-production}
       DEV_GUILD_ID: ${DEV_GUILD_ID:-}
       GUILD_JOIN_LOG_CHANNEL_ID: ${GUILD_JOIN_LOG_CHANNEL_ID:-}
+    # Hard cap so one runaway container cannot starve the host. Raise via
+    # SPECTER_MEM_LIMIT in .env on larger machines.
+    mem_limit: ${SPECTER_MEM_LIMIT:-512m}
     depends_on:
       postgres:
         condition: service_healthy
-      lavalink:
-        condition: service_started
 
   # One-shot: the Lavalink image runs as non-root (UID 322) and auto-downloads
   # plugins into /opt/Lavalink/plugins, but a fresh named volume is root-owned.
   # Fix the ownership once so the main container can write its plugin jars.
   lavalink-init:
     image: ghcr.io/lavalink-devs/lavalink:4
+    profiles: ["music"]
     user: root
     entrypoint: ["sh", "-c", "mkdir -p /opt/Lavalink/plugins && chown -R 322:322 /opt/Lavalink/plugins"]
     volumes:
@@ -40,12 +66,16 @@ services:
 
   lavalink:
     image: ghcr.io/lavalink-devs/lavalink:4
+    profiles: ["music"]
     restart: unless-stopped
+    mem_limit: ${LAVALINK_MEM_LIMIT:-768m}
     depends_on:
       lavalink-init:
         condition: service_completed_successfully
     environment:
-      _JAVA_OPTIONS: -Xmx1G
+      # Heap is deliberately below the mem_limit: JVM overhead on top of the
+      # heap must fit too. Tune with LAVALINK_JAVA_OPTIONS in .env.
+      _JAVA_OPTIONS: ${LAVALINK_JAVA_OPTIONS:--Xmx512m -Xms128m}
       SERVER_PORT: "2333"
       LAVALINK_SERVER_PASSWORD: ${LAVALINK_PASSWORD:-youshallnotpass}
       # Forwarded into application.yml for the LavaSrc Spotify source. Optional.
@@ -55,13 +85,28 @@ services:
       - ./lavalink/application.yml:/opt/Lavalink/application.yml:ro
       - lavalink_plugins:/opt/Lavalink/plugins
     # Bound to localhost only: reachable for local `go run` / debugging, never
-    # exposed publicly. Remove this block entirely for a pure container deploy.
+    # exposed publicly.
     ports:
       - "127.0.0.1:2333:2333"
 
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    mem_limit: ${POSTGRES_MEM_LIMIT:-384m}
+    # Conservative memory settings suitable for a 1 GB host; raise the
+    # PG_* values in .env on larger machines.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-128MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-512MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-4MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-64MB}
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-50}
     environment:
       POSTGRES_USER: specter
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-specter}
@@ -73,8 +118,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    # Bound to localhost only. Remove this block entirely for a pure container
-    # deploy where nothing on the host needs direct DB access.
+    # Bound to localhost only.
     ports:
       - "127.0.0.1:5432:5432"
 

@@ -33,7 +33,7 @@ func main() {
 	log.Info().Str("version", version).Str("env", cfg.Environment).Bool("music_enabled", cfg.MusicEnabled).Msg("starting Specter")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	database, err := db.Connect(ctx, cfg.DatabaseURL)
+	database, err := db.ConnectPool(ctx, cfg.DatabaseURL, cfg.DatabaseMaxConns)
 	if err != nil {
 		cancel()
 		log.Fatal().Err(err).Msg("failed to connect to database")

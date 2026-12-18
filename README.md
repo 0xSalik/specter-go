@@ -169,6 +169,11 @@ DISCORD_REDIRECT_URI=http://localhost:8080/auth/callback
 DATABASE_URL=postgres://specter:specter@localhost:5432/specter?sslmode=disable
 DASHBOARD_PORT=8080
 DASHBOARD_SESSION_SECRET=<32+ character random string>
+# Music module (Lavalink). Set false on low-memory hosts (≲2 GB): no
+# Lavalink container, no music commands/player, no JVM RAM. Pair with
+# COMPOSE_PROFILES= (empty) so Compose does not start the lavalink services.
+MUSIC_ENABLED=true
+COMPOSE_PROFILES=music
 LAVALINK_ADDRESS=localhost:2333
 LAVALINK_PASSWORD=youshallnotpass
 LAVALINK_SECURE=false
@@ -189,25 +194,28 @@ GUILD_JOIN_LOG_CHANNEL_ID=
 
 ### Docker Compose (recommended)
 
-The whole stack — bot + dashboard, PostgreSQL, and Lavalink — comes up from one command. On a host with Docker Engine and the Compose v2 plugin:
+The whole stack — bot + dashboard, PostgreSQL, and (with `--profile music`) Lavalink — comes up from one command. On a host with Docker Engine and the Compose v2 plugin:
 
 ```bash
 git clone <your-repo-url> specter && cd specter
 cp .env.example .env
 echo "DASHBOARD_SESSION_SECRET=$(openssl rand -hex 32)" >> .env
 # Fill in DISCORD_TOKEN, DISCORD_CLIENT_ID/SECRET, and a public DISCORD_REDIRECT_URI.
+# .env.example defaults to MUSIC_ENABLED=true + COMPOSE_PROFILES=music.
 
 docker compose up -d --build
 docker compose logs -f specter
 ```
 
-Migrations run automatically on startup. Only port `8080` is published; put it behind a reverse proxy (Caddy/Nginx) with TLS in production and point `DISCORD_REDIRECT_URI` at the HTTPS URL. The Lavalink container auto-downloads its source plugins on first boot, and the bot retries the connection with backoff, so startup ordering is handled for you.
+**Low-memory hosts (1 GB RAM):** set `MUSIC_ENABLED=false` and `COMPOSE_PROFILES=` (empty) in `.env` before `docker compose up`. The Lavalink JVM (~768 MB) is never started; the bot registers without music commands and the dashboard player unmounts. `./deploy.sh` automates this based on detected RAM (see below).
+
+Migrations run automatically on startup. Only port `8080` is published; put it behind a reverse proxy (Caddy/Nginx) with TLS in production and point `DISCORD_REDIRECT_URI` at the HTTPS URL. The Lavalink container auto-downloads its source plugins on first boot, and the bot retries the connection with backoff, so startup ordering is handled for you. Per-container memory caps (`SPECTER_MEM_LIMIT`, `POSTGRES_MEM_LIMIT`, `LAVALINK_MEM_LIMIT`) and Postgres tuning (`PG_*`) are exposed in `.env`.
 
 ### From source (development)
 
 ```bash
-docker compose up -d postgres lavalink   # dependencies only
-go run ./cmd/specter
+docker compose --profile music up -d postgres lavalink   # dependencies only
+MUSIC_ENABLED=false go run ./cmd/specter                  # …or without music
 ```
 
 Set `ENVIRONMENT=development` and `DEV_GUILD_ID` to register commands to a single guild for instant updates while iterating.

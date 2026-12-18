@@ -30,11 +30,21 @@ type DB struct {
 
 // Connect opens a pgx pool against the supplied DSN and verifies connectivity.
 func Connect(ctx context.Context, dsn string) (*DB, error) {
+	return ConnectPool(ctx, dsn, 10)
+}
+
+// ConnectPool is Connect with an explicit pool size. Each pooled connection
+// costs Postgres several MB of RAM, so low-memory hosts should pass a small
+// value (e.g. DATABASE_MAX_CONNS=5). Values < 1 fall back to 10.
+func ConnectPool(ctx context.Context, dsn string, maxConns int) (*DB, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
-	cfg.MaxConns = 10
+	if maxConns < 1 {
+		maxConns = 10
+	}
+	cfg.MaxConns = int32(maxConns)
 	cfg.MaxConnLifetime = time.Hour
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)

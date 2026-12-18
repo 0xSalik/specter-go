@@ -15,6 +15,7 @@ type Config struct {
 	DiscordClientSecret   string
 	DiscordRedirectURI    string
 	DatabaseURL           string
+	DatabaseMaxConns      int // pgx pool size; lower it on low-memory hosts
 	DashboardPort         int
 	DashboardSessionKey   string
 	YTDLPPath             string // used by the media-download commands (not music)
@@ -55,6 +56,7 @@ func Load() (*Config, error) {
 	v.SetDefault("YTDLP_PATH", "yt-dlp")
 	v.SetDefault("LOG_LEVEL", "info")
 	v.SetDefault("ENVIRONMENT", "production")
+	v.SetDefault("DATABASE_MAX_CONNS", 10)
 	v.SetDefault("LAVALINK_ADDRESS", "localhost:2333")
 	v.SetDefault("LAVALINK_PASSWORD", "youshallnotpass")
 	v.SetDefault("LAVALINK_SECURE", false)
@@ -73,6 +75,7 @@ func Load() (*Config, error) {
 		DiscordClientSecret:   v.GetString("DISCORD_CLIENT_SECRET"),
 		DiscordRedirectURI:    v.GetString("DISCORD_REDIRECT_URI"),
 		DatabaseURL:           v.GetString("DATABASE_URL"),
+		DatabaseMaxConns:      v.GetInt("DATABASE_MAX_CONNS"),
 		DashboardPort:         v.GetInt("DASHBOARD_PORT"),
 		DashboardSessionKey:   v.GetString("DASHBOARD_SESSION_SECRET"),
 		YTDLPPath:             v.GetString("YTDLP_PATH"),
@@ -102,6 +105,9 @@ func (c *Config) validate() error {
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("missing required configuration: %s", strings.Join(missing, ", "))
+	}
+	if c.DatabaseMaxConns < 1 || c.DatabaseMaxConns > 100 {
+		return fmt.Errorf("DATABASE_MAX_CONNS must be between 1 and 100, got %d", c.DatabaseMaxConns)
 	}
 	if c.DashboardSessionKey != "" && len(c.DashboardSessionKey) < 32 {
 		return fmt.Errorf("DASHBOARD_SESSION_SECRET must be at least 32 characters")

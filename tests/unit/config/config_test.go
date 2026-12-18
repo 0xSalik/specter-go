@@ -40,6 +40,25 @@ func TestMusicEnabledTrueValues(t *testing.T) {
 	}
 }
 
+func TestDatabaseMaxConnsDefaultAndOverride(t *testing.T) {
+	t.Setenv("DISCORD_TOKEN", "test-token")
+	t.Setenv("DATABASE_URL", "postgres://specter:specter@localhost:5432/specter?sslmode=disable")
+
+	cfg, err := loadWithMusic(t, "true")
+	require.NoError(t, err)
+	assert.Equal(t, 10, cfg.DatabaseMaxConns)
+
+	t.Setenv("DATABASE_MAX_CONNS", "5")
+	cfg, err = loadWithMusic(t, "true")
+	require.NoError(t, err)
+	assert.Equal(t, 5, cfg.DatabaseMaxConns)
+
+	t.Setenv("DATABASE_MAX_CONNS", "0")
+	_, err = loadWithMusic(t, "true")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "DATABASE_MAX_CONNS")
+}
+
 func TestMusicEnabledInvalidFailsFast(t *testing.T) {
 	_, err := loadWithMusic(t, "flase")
 	require.Error(t, err)
