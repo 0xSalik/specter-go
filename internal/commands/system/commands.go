@@ -2,9 +2,12 @@
 package system
 
 import (
+	"bytes"
 	"context"
-	"fmt"
+	"encoding/json"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/bwmarrin/discordgo"
@@ -62,22 +65,111 @@ func handleTranslate(c *core.Context) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	endpoint := fmt.Sprintf("https://api.mymemory.translated.net/get?q=%s&langpair=%s",
-		url.QueryEscape(text), url.QueryEscape(source+"|"+target))
-
-	var resp struct {
-		ResponseData struct {
-			TranslatedText string `json:"translatedText"`
-		} `json:"responseData"`
-		ResponseStatus int `json:"responseStatus"`
-	}
-	if err := httpx.GetJSON(ctx, endpoint, &resp); err != nil || resp.ResponseData.TranslatedText == "" {
+	resp, err := fetchTranslation(ctx, text, source, target)
+	if err != nil {
 		_ = c.Errorf("Translation failed. Please check the language codes and try again.", err)
 		return
 	}
+	if resp.QuotaFinished || resp.ResponseStatus >= 400 {
+		_ = c.Errorf("Translation quota for this server is used up right now. Please try again later.", nil)
+		return
+	}
+
+	translated := resp.ResponseData.TranslatedText
+	if translated == "testvalue" {
+		// MyMemory carries a poisoned demo entry: the exact lowercase word
+		// "hello" (en->es) translates to the literal string "testvalue".
+		// Retry from en-US and pick the best real match instead.
+		if strings.HasPrefix(strings.ToLower(source), "en") {
+			if retry, rerr := fetchTranslation(ctx, text, "en-US", target); rerr == nil {
+				if cand := bestMatchExcluding(retry, text); cand != "" {
+					translated = cand
+				}
+			}
+		}
+		if translated == "testvalue" {
+			_ = c.Errorf("Could not translate that text right now. Please try again.", nil)
+			return
+		}
+	}
+	if translated == "" {
+		_ = c.Errorf("Translation failed. Please check the language codes and try again.", nil)
+		return
+	}
+
 	_ = c.Reply(c.Embed().Title("Translation").
 		Field("Source ("+source+")", truncate(text, 1000), false).
-		Field("Target ("+target+")", truncate(resp.ResponseData.TranslatedText, 1000), false).Build())
+		Field("Target ("+target+")", truncate(translated, 1000), false).Build())
+}
+
+// flexInt decodes a JSON number or string-encoded number (MyMemory returns
+// responseStatus inconsistently across error shapes).
+type flexInt int
+
+func (f *flexInt) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if len(b) == 0 || string(b) == "null" {
+		*f = 0
+		return nil
+	}
+	if b[0] == '"' {
+		s, err := strconv.Unquote(string(b))
+		if err != nil {
+			return err
+		}
+		n, err := strconv.Atoi(s)
+		if err != nil {
+			*f = 0
+			return nil
+		}
+		*f = flexInt(n)
+		return nil
+	}
+	var n int
+	if err := json.Unmarshal(b, &n); err != nil {
+		return err
+	}
+	*f = flexInt(n)
+	return nil
+}
+
+type translationResp struct {
+	ResponseData struct {
+		TranslatedText string `json:"translatedText"`
+	} `json:"responseData"`
+	Matches []struct {
+		Translation string  `json:"translation"`
+		Match       float64 `json:"match"`
+	} `json:"matches"`
+	QuotaFinished  bool    `json:"quotaFinished"`
+	ResponseStatus flexInt `json:"responseStatus"`
+}
+
+func fetchTranslation(ctx context.Context, text, source, target string) (translationResp, error) {
+	vals := url.Values{}
+	vals.Set("q", text)
+	vals.Set("langpair", source+"|"+target)
+	var resp translationResp
+	err := httpx.GetJSON(ctx, "https://api.mymemory.translated.net/get?"+vals.Encode(), &resp)
+	return resp, err
+}
+
+// bestMatchExcluding picks the highest-scored real translation from a
+// MyMemory response, skipping the poisoned "testvalue" entry and strings
+// identical to the source text (untranslated echoes).
+func bestMatchExcluding(resp translationResp, source string) string {
+	best := ""
+	bestScore := -1.0
+	for _, m := range resp.Matches {
+		tr := strings.TrimSpace(m.Translation)
+		if tr == "" || tr == "testvalue" || strings.EqualFold(tr, source) {
+			continue
+		}
+		if m.Match > bestScore {
+			best, bestScore = tr, m.Match
+		}
+	}
+	return best
 }
 
 func truncate(s string, n int) string {

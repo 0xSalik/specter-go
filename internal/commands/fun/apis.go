@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/0xSalik/specter/internal/core"
@@ -48,17 +49,26 @@ func handleFact(c *core.Context) {
 
 func handleUrmom(c *core.Context) {
 	_ = c.Defer(false)
-	ctx, cancel := apiCtx()
-	defer cancel()
 
+	// The yomama-jokes.com API currently sits behind an origin that times
+	// out (HTTP 522), so try it briefly and fall back to the local joke
+	// pool instead of failing the command.
+	joke := fetchYoMama()
+	_ = c.Reply(c.Embed().Title("Yo Mama").Description(joke).Build())
+}
+
+// fetchYoMama tries the remote joke API with a short timeout, then falls
+// back to a local pool so the command always produces a joke.
+func fetchYoMama() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
 	var resp struct {
 		Joke string `json:"joke"`
 	}
-	if err := httpx.GetJSON(ctx, "https://www.yomama-jokes.com/api/v1/jokes/random/", &resp); err != nil || resp.Joke == "" {
-		_ = c.Errorf("Could not fetch a joke right now. Please try again later.", err)
-		return
+	if err := httpx.GetJSON(ctx, "https://www.yomama-jokes.com/api/v1/jokes/random/", &resp); err == nil && resp.Joke != "" {
+		return resp.Joke
 	}
-	_ = c.Reply(c.Embed().Title("Yo Mama").Description(resp.Joke).Build())
+	return randomYoMama()
 }
 
 func handleCat(c *core.Context) {
@@ -106,7 +116,9 @@ func handleCapybara(c *core.Context) {
 		_ = c.Errorf("Could not fetch a capybara right now. Please try again later.", err)
 		return
 	}
-	_ = c.Reply(c.Embed().Title("Capybara").Image(resp.Data.URL).Build())
+	// The API hands back http:// image URLs; the same host serves HTTPS.
+	imageURL := strings.Replace(resp.Data.URL, "http://", "https://", 1)
+	_ = c.Reply(c.Embed().Title("Capybara").Image(imageURL).Build())
 }
 
 func handleMeme(c *core.Context) {
@@ -114,28 +126,46 @@ func handleMeme(c *core.Context) {
 	ctx, cancel := apiCtx()
 	defer cancel()
 
-	// reddit.com/r/dankmemes/random.json returns a list with one listing.
-	var listings []struct {
-		Data struct {
-			Children []struct {
-				Data struct {
-					Title  string `json:"title"`
-					URL    string `json:"url"`
-					Over18 bool   `json:"over_18"`
-				} `json:"data"`
-			} `json:"children"`
-		} `json:"data"`
+	// Reddit's public .json endpoints now 403 unauthenticated/datacenter
+	// clients, so use the meme-api.com mirror of r/dankmemes instead
+	// (verified live: fast, no key, returns a direct image URL). Retry a
+	// few times to skip NSFW/spoiler posts and non-image URLs.
+	type memeResp struct {
+		Title   string `json:"title"`
+		URL     string `json:"url"`
+		NSFW    bool   `json:"nsfw"`
+		Spoiler bool   `json:"spoiler"`
 	}
-	if err := httpx.GetJSON(ctx, "https://www.reddit.com/r/dankmemes/random.json", &listings); err != nil || len(listings) == 0 || len(listings[0].Data.Children) == 0 {
-		_ = c.Errorf("Could not fetch a meme right now. Please try again later.", err)
+	for attempt := 0; attempt < 3; attempt++ {
+		var post memeResp
+		if err := httpx.GetJSON(ctx, "https://meme-api.com/gimme/dankmemes", &post); err != nil {
+			_ = c.Errorf("Could not fetch a meme right now. Please try again later.", err)
+			return
+		}
+		if post.NSFW || post.Spoiler || !isImageURL(post.URL) {
+			continue
+		}
+		_ = c.Reply(c.Embed().Title(post.Title).Image(post.URL).Build())
 		return
 	}
-	post := listings[0].Data.Children[0].Data
-	if post.Over18 {
-		_ = c.Errorf("The fetched meme was flagged NSFW; please try again.", nil)
-		return
+	_ = c.Errorf("Could not fetch a suitable meme right now. Please try again.", nil)
+}
+
+// isImageURL reports whether the URL path ends in a common image extension
+// (query strings ignored). Embeds only render static images reliably.
+func isImageURL(raw string) bool {
+	if raw == "" {
+		return false
 	}
-	_ = c.Reply(c.Embed().Title(post.Title).Image(post.URL).Build())
+	if u, err := url.Parse(raw); err == nil {
+		raw = u.Path
+	}
+	ext := strings.ToLower(raw[strings.LastIndex(raw, ".")+1:])
+	switch ext {
+	case "jpg", "jpeg", "png", "gif", "webp":
+		return true
+	}
+	return false
 }
 
 func handleWiki(c *core.Context) {
@@ -161,9 +191,24 @@ func handleWiki(c *core.Context) {
 		_ = c.Errorf(fmt.Sprintf("No Wikipedia article found for %q.", query), err)
 		return
 	}
-	b := c.Embed().Title(resp.Title).Description(resp.Extract).Thumbnail(resp.Thumbnail.Source)
+	// Discord embed descriptions cap at 4096 characters; long extracts
+	// would be rejected outright, so truncate on a rune boundary.
+	b := c.Embed().Title(resp.Title).Description(truncateRunes(resp.Extract, 4000)).Thumbnail(resp.Thumbnail.Source)
 	if resp.ContentURLs.Desktop.Page != "" {
 		b.Footer(resp.ContentURLs.Desktop.Page)
 	}
 	_ = c.Reply(b.Build())
+}
+
+// truncateRunes shortens s to at most max runes, ending with an ellipsis
+// when truncation happens.
+func truncateRunes(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	if max <= 1 {
+		return string(r[:max])
+	}
+	return string(r[:max-1]) + "…"
 }

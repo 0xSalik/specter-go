@@ -7,6 +7,39 @@ import (
 	"github.com/0xSalik/specter/internal/core"
 )
 
+// yoMamaPool is the offline fallback for /urmom when the remote jokes API
+// is unreachable (it currently times out behind a dead origin).
+var yoMamaPool = []string{
+	"Yo mama is so old, her birth certificate says expired.",
+	"Yo mama is so tall, she tripped over a satellite.",
+	"Yo mama is so fat, when she wears a red dress everyone yells 'Kool-Aid!'",
+	"Yo mama is so slow, it takes her two hours to watch 60 Minutes.",
+	"Yo mama is so hairy, Bigfoot took a picture of her.",
+	"Yo mama is so classy, she uses mouthwash to gargle her wine.",
+	"Yo mama is so ugly, she made an onion cry.",
+	"Yo mama is so dumb, she got locked in a grocery store and starved.",
+	"Yo mama is so loud, she annoyed the neighbors... in the next town.",
+	"Yo mama's so fat, she fell off the couch and got stuck between the TV and the remote.",
+	"Yo mama is so old, she knew Burger King's dad.",
+	"Yo mama is so poor, her family eats cereal with a fork to save milk.",
+	"Yo mama is so fat, her high school graduation picture was an aerial view.",
+	"Yo mama is so stupid, she thought a quarterback was a refund.",
+	"Yo mama is so short, she poses for pictures sitting on a dime.",
+	"Yo mama is so lazy, she has a remote control for the remote control.",
+	"Yo mama is so tall, when she orders a shower she gets wet from the waist down first.",
+	"Yo mama is so ugly, her shadow refuses to follow her.",
+	"Yo mama's so fat, when she steps on the scale it reads 'to be continued'.",
+	"Yo mama is so old, her diary is written in hieroglyphics.",
+	"Yo mama is so poor, ducks throw bread at her.",
+	"Yo mama is so fat, she left footprints in concrete.",
+	"Yo mama is so dumb, when she heard the science channel was coming to town she put on her lab coat.",
+	"Yo mama is so hairy, she was mistaken for a Sasquatch contestant.",
+}
+
+func randomYoMama() string {
+	return yoMamaPool[rand.Intn(len(yoMamaPool))]
+}
+
 func handleFlip(c *core.Context) {
 	result := "Heads"
 	if rand.Intn(2) == 1 {
