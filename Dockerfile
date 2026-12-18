@@ -23,14 +23,14 @@ FROM alpine:3.19
 # ca-certificates: HTTPS to Discord/external APIs.
 # ffmpeg + python3 + yt-dlp: /tiktok and /ytdownload media commands (music is
 # handled by the separate Lavalink node, not this image).
-# ttf-dejavu: fonts for rank-card and tweet image generation.
+# Rank-card and tweet fonts are embedded in the binary (internal/textfont),
+# so no system font package is needed in this image.
 RUN apk add --no-cache \
         ca-certificates \
         tzdata \
         ffmpeg \
         python3 \
         py3-pip \
-        ttf-dejavu \
     && pip3 install --no-cache-dir yt-dlp --break-system-packages \
     && rm -rf /var/cache/apk/*
 

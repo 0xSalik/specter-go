@@ -2,12 +2,13 @@ package fun
 
 import (
 	"bytes"
-	"os"
+	"fmt"
 	"strings"
 
 	"github.com/fogleman/gg"
 
 	"github.com/0xSalik/specter/internal/core"
+	"github.com/0xSalik/specter/internal/textfont"
 )
 
 func handleTweet(c *core.Context) {
@@ -42,22 +43,29 @@ func renderTweet(name, text string) ([]byte, error) {
 	dc.DrawCircle(60, 70, 32)
 	dc.Fill()
 
-	font := findTweetFont()
-	if font != "" {
-		_ = dc.LoadFontFace(font, 28)
-		dc.SetRGB(1, 1, 1)
-		dc.DrawString(name, 110, 62)
-		_ = dc.LoadFontFace(font, 22)
-		dc.SetRGB(0.45, 0.5, 0.56)
-		dc.DrawString("@"+strings.ToLower(strings.ReplaceAll(name, " ", "")), 110, 92)
+	// Fonts come from the embedded Go family (see internal/textfont), so
+	// text always renders. A load failure is a hard error: rendering a
+	// textless card silently is the bug this replaces.
+	if err := textfont.Load(dc, true, 28); err != nil {
+		return nil, fmt.Errorf("load tweet font: %w", err)
+	}
+	dc.SetRGB(1, 1, 1)
+	dc.DrawString(name, 110, 62)
 
-		_ = dc.LoadFontFace(font, 30)
-		dc.SetRGB(0.95, 0.96, 0.98)
-		y := 150.0
-		for _, ln := range lines {
-			dc.DrawString(ln, 40, y)
-			y += 40
-		}
+	if err := textfont.Load(dc, false, 22); err != nil {
+		return nil, fmt.Errorf("load tweet font: %w", err)
+	}
+	dc.SetRGB(0.45, 0.5, 0.56)
+	dc.DrawString("@"+strings.ToLower(strings.ReplaceAll(name, " ", "")), 110, 92)
+
+	if err := textfont.Load(dc, false, 30); err != nil {
+		return nil, fmt.Errorf("load tweet font: %w", err)
+	}
+	dc.SetRGB(0.95, 0.96, 0.98)
+	y := 150.0
+	for _, ln := range lines {
+		dc.DrawString(ln, 40, y)
+		y += 40
 	}
 
 	var buf bytes.Buffer
@@ -88,26 +96,4 @@ func wrapText(s string, max int) []string {
 		lines = []string{""}
 	}
 	return lines
-}
-
-var tweetFontCandidates = []string{
-	"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-	"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-	"/usr/share/fonts/TTF/DejaVuSans.ttf",
-	"/System/Library/Fonts/Supplemental/Arial.ttf",
-	"/Library/Fonts/Arial.ttf",
-}
-
-func findTweetFont() string {
-	if env := os.Getenv("SPECTER_FONT"); env != "" {
-		if _, err := os.Stat(env); err == nil {
-			return env
-		}
-	}
-	for _, p := range tweetFontCandidates {
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-	return ""
 }

@@ -11,6 +11,13 @@ import (
 	"time"
 
 	"github.com/fogleman/gg"
+
+	"github.com/0xSalik/specter/internal/textfont"
+
+	// Register decoders so avatars in these formats can be loaded.
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 )
 
 // RankCardData holds everything needed to render a rank card.
@@ -59,21 +66,24 @@ func RenderRankCard(ctx context.Context, d RankCardData) ([]byte, error) {
 	dc.DrawCircle(ax, ay, ar)
 	dc.Stroke()
 
-	// Username.
-	dc.SetRGB(1, 1, 1)
-	if err := dc.LoadFontFace(findFont(), 40); err == nil {
-		name := d.Username
-		if d.Discrim != "" && d.Discrim != "0" {
-			name = fmt.Sprintf("%s#%s", d.Username, d.Discrim)
-		}
-		dc.DrawString(name, 200, 90)
+	// Username. Font failures are hard errors: a textless card is a bug,
+	// not a graceful degradation (see internal/textfont).
+	if err := textfont.Load(dc, true, 40); err != nil {
+		return nil, fmt.Errorf("load rank card font: %w", err)
 	}
+	dc.SetRGB(1, 1, 1)
+	name := d.Username
+	if d.Discrim != "" && d.Discrim != "0" {
+		name = fmt.Sprintf("%s#%s", d.Username, d.Discrim)
+	}
+	dc.DrawString(name, 200, 90)
 
 	// Stats line.
-	if err := dc.LoadFontFace(findFont(), 26); err == nil {
-		dc.SetRGB(0.75, 0.78, 0.85)
-		dc.DrawString(fmt.Sprintf("Rank #%d    Level %d    %d messages", d.Rank, d.Level, d.TotalMsgs), 200, 130)
+	if err := textfont.Load(dc, false, 26); err != nil {
+		return nil, fmt.Errorf("load rank card font: %w", err)
 	}
+	dc.SetRGB(0.75, 0.78, 0.85)
+	dc.DrawString(fmt.Sprintf("Rank #%d    Level %d    %d messages", d.Rank, d.Level, d.TotalMsgs), 200, 130)
 
 	// XP progress bar.
 	curBase := CalculateXPForLevel(d.Level)
@@ -98,10 +108,11 @@ func RenderRankCard(ctx context.Context, d RankCardData) ([]byte, error) {
 	dc.DrawRoundedRectangle(barX, barY, barW*progress, barH, barH/2)
 	dc.Fill()
 
-	if err := dc.LoadFontFace(findFont(), 20); err == nil {
-		dc.SetRGB(0.85, 0.87, 0.92)
-		dc.DrawString(fmt.Sprintf("%d / %d XP", d.XP-curBase, span), barX, barY+barH+26)
+	if err := textfont.Load(dc, false, 20); err != nil {
+		return nil, fmt.Errorf("load rank card font: %w", err)
 	}
+	dc.SetRGB(0.85, 0.87, 0.92)
+	dc.DrawString(fmt.Sprintf("%d / %d XP", d.XP-curBase, span), barX, barY+barH+26)
 
 	var buf bytes.Buffer
 	if err := dc.EncodePNG(&buf); err != nil {
