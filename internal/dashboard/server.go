@@ -32,9 +32,13 @@ type Server struct {
 	store   *queries.Store
 	session *discordgo.Session
 	music   *music.Manager
-	tmpl    *template.Template
-	oauth   *oauth2.Config
-	http    *http.Server
+	// musicEnabled is derived from the manager at construction: it is false
+	// when MUSIC_ENABLED=false (disabled manager) or no manager was given.
+	// When false, the /music-player routes are not mounted at all.
+	musicEnabled bool
+	tmpl         *template.Template
+	oauth        *oauth2.Config
+	http         *http.Server
 
 	guildCacheMu sync.Mutex
 	guildCache   map[string]cachedGuilds // session token -> manageable guilds
@@ -82,13 +86,14 @@ func New(cfg *config.Config, store *queries.Store, session *discordgo.Session, m
 	}
 
 	s := &Server{
-		cfg:        cfg,
-		store:      store,
-		session:    session,
-		music:      mus,
-		tmpl:       tmpl,
-		guildCache: make(map[string]cachedGuilds),
-		nameCache:  make(map[string]string),
+		cfg:          cfg,
+		store:        store,
+		session:      session,
+		music:        mus,
+		musicEnabled: mus != nil && mus.Enabled(),
+		tmpl:         tmpl,
+		guildCache:   make(map[string]cachedGuilds),
+		nameCache:    make(map[string]string),
 		oauth: &oauth2.Config{
 			ClientID:     cfg.DiscordClientID,
 			ClientSecret: cfg.DiscordClientSecret,
@@ -152,17 +157,23 @@ func (s *Server) Routes() http.Handler {
 
 	// Public music player: viewable by any logged-in member of the guild (not
 	// gated on Manage Server), while mutating actions require the DJ role.
-	r.Route("/music-player/{guildID}", func(r chi.Router) {
-		r.Use(s.requireSession)
-		r.Use(s.requireGuildMember)
-		r.Get("/", s.handleMusicPlayerPage)
-		r.Get("/state", s.handleMusicState)
-		r.Post("/control", s.handleMusicControl)
-		r.Post("/djrole", s.handleSetDJRole)
-	})
+	// Not mounted when the music module is disabled (MUSIC_ENABLED=false).
+	if s.musicEnabled {
+		r.Route("/music-player/{guildID}", func(r chi.Router) {
+			r.Use(s.requireSession)
+			r.Use(s.requireGuildMember)
+			r.Get("/", s.handleMusicPlayerPage)
+			r.Get("/state", s.handleMusicState)
+			r.Post("/control", s.handleMusicControl)
+			r.Post("/djrole", s.handleSetDJRole)
+		})
+	}
 
 	return r
 }
+
+// MusicEnabled reports whether the music module is on for this dashboard.
+func (s *Server) MusicEnabled() bool { return s != nil && s.musicEnabled }
 
 // Start runs the HTTP server (blocking). Call in a goroutine.
 func (s *Server) Start() error {
@@ -171,7 +182,7 @@ func (s *Server) Start() error {
 		Handler:           s.Routes(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	log.Info().Int("port", s.cfg.DashboardPort).Msg("dashboard listening")
+	log.Info().Int("port", s.cfg.DashboardPort).Bool("music_enabled", s.musicEnabled).Msg("dashboard listening")
 	if err := s.http.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		return err
 	}

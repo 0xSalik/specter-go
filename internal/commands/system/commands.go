@@ -16,8 +16,9 @@ import (
 
 const group = "system"
 
-// Register wires the system commands into the router.
-func Register(r *core.Router) {
+// Register wires the system commands into the router. musicEnabled controls
+// whether the music category is offered in /help.
+func Register(r *core.Router, musicEnabled bool) {
 	r.Register(core.Command{Group: group, Handler: handleAFK, Def: &discordgo.ApplicationCommand{
 		Name: "afk", Description: "Set your AFK status",
 		Options: []*discordgo.ApplicationCommandOption{{Type: discordgo.ApplicationCommandOptionString, Name: "reason", Description: "Reason", Required: false}},
@@ -25,7 +26,7 @@ func Register(r *core.Router) {
 	r.Register(core.Command{Group: group, Handler: handleHelp, Def: &discordgo.ApplicationCommand{
 		Name: "help", Description: "Show command help",
 		Options: []*discordgo.ApplicationCommandOption{{Type: discordgo.ApplicationCommandOptionString, Name: "category", Description: "Category", Required: false,
-			Choices: helpCategoryChoices()}},
+			Choices: helpCategoryChoices(musicEnabled)}},
 	}})
 	r.Register(core.Command{Group: group, Handler: handleTranslate, Def: &discordgo.ApplicationCommand{
 		Name: "translate", Description: "Translate text to another language",

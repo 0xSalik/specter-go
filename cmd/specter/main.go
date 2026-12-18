@@ -30,7 +30,7 @@ func main() {
 	}
 
 	setupLogger(cfg.LogLevel)
-	log.Info().Str("version", version).Str("env", cfg.Environment).Msg("starting Specter")
+	log.Info().Str("version", version).Str("env", cfg.Environment).Bool("music_enabled", cfg.MusicEnabled).Msg("starting Specter")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	database, err := db.Connect(ctx, cfg.DatabaseURL)

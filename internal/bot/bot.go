@@ -65,17 +65,29 @@ func New(cfg *config.Config, store *queries.Store) (*Bot, error) {
 
 	embed.Init(store)
 
-	deps := &core.Deps{
-		Session:      session,
-		Store:        store,
-		Gate:         access.NewGate(store),
-		Modlog:       modlog.New(store),
-		MessageCache: modlog.NewMessageCache(),
-		Music: music.NewManager(session, music.NodeConfig{
+	// MUSIC_ENABLED=false: keep a disabled manager (never dials Lavalink)
+	// so every existing call site stays nil-safe, and skip registering the
+	// music commands below. The next gateway command overwrite also removes
+	// any previously-registered music commands from Discord.
+	var musicMgr *music.Manager
+	if cfg.MusicEnabled {
+		musicMgr = music.NewManager(session, music.NodeConfig{
 			Address:  cfg.LavalinkAddress,
 			Password: cfg.LavalinkPassword,
 			Secure:   cfg.LavalinkSecure,
-		}),
+		})
+	} else {
+		musicMgr = music.NewDisabledManager(session)
+		log.Info().Msg("music module disabled (MUSIC_ENABLED=false): Lavalink will not be contacted and music commands are not registered")
+	}
+
+	deps := &core.Deps{
+		Session:       session,
+		Store:         store,
+		Gate:          access.NewGate(store),
+		Modlog:        modlog.New(store),
+		MessageCache:  modlog.NewMessageCache(),
+		Music:         musicMgr,
 		Levels:        levels.NewEngine(store),
 		Automod:       automod.NewChecker(),
 		ReactionRoles: reactionroles.New(store),
@@ -86,7 +98,7 @@ func New(cfg *config.Config, store *queries.Store) (*Bot, error) {
 	}
 
 	router := core.NewRouter(deps)
-	registerCommands(router)
+	registerCommands(router, cfg.MusicEnabled)
 
 	session.AddHandler(router.Handle)
 	events.Register(session, deps)
@@ -99,15 +111,17 @@ func New(cfg *config.Config, store *queries.Store) (*Bot, error) {
 	return &Bot{cfg: cfg, session: session, store: store, deps: deps, router: router, dashboard: dash}, nil
 }
 
-func registerCommands(r *core.Router) {
+func registerCommands(r *core.Router, musicEnabled bool) {
 	cmdmod.Register(r)
 	cmdlevels.Register(r)
-	cmdmusic.Register(r)
+	if musicEnabled {
+		cmdmusic.Register(r)
+	}
 	cmdrr.Register(r)
 	cmdvoice.Register(r)
 	cmdfun.Register(r)
 	cmduser.Register(r)
-	cmdsystem.Register(r)
+	cmdsystem.Register(r, musicEnabled)
 	cmdutils.Register(r)
 	cmdserver.Register(r)
 }
@@ -151,8 +165,13 @@ func (b *Bot) Open() error {
 
 	// Connect to the Lavalink audio node. Failures are non-fatal: the bot keeps
 	// running (music commands report the backend is unavailable) and we retry
-	// with backoff so the node can come up slightly after the bot.
-	go b.connectLavalink(appID)
+	// with backoff so the node can come up slightly after the bot. Skipped
+	// entirely when the music module is disabled.
+	if b.cfg.MusicEnabled {
+		go b.connectLavalink(appID)
+	} else {
+		log.Info().Msg("skipping Lavalink connection: music module disabled")
+	}
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -173,6 +192,9 @@ func (b *Bot) Open() error {
 // capped backoff so a node that starts shortly after the bot still gets picked
 // up. It gives up after a number of attempts to avoid spinning forever.
 func (b *Bot) connectLavalink(botUserID string) {
+	if b.deps.Music == nil || !b.deps.Music.Enabled() {
+		return
+	}
 	delay := 3 * time.Second
 	for attempt := 1; attempt <= 10; attempt++ {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -196,7 +218,9 @@ func (b *Bot) Close() {
 	defer cancel()
 
 	b.dashboard.Shutdown(ctx)
-	b.deps.Music.Shutdown(ctx)
+	if b.deps.Music != nil {
+		b.deps.Music.Shutdown(ctx) // no-op when the module is disabled
+	}
 	b.deps.Automod.Close()
 	if err := b.session.Close(); err != nil {
 		log.Error().Err(err).Msg("error closing discord session")

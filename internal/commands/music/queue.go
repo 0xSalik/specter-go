@@ -9,6 +9,9 @@ import (
 )
 
 func handleQueue(c *core.Context) {
+	if !requireMusic(c) {
+		return
+	}
 	p, ok := c.Music.Get(c.GuildID)
 	if !ok {
 		_ = c.Errorf("Nothing is currently playing.", nil)
@@ -41,6 +44,9 @@ func handleQueue(c *core.Context) {
 }
 
 func handleNowPlaying(c *core.Context) {
+	if !requireMusic(c) {
+		return
+	}
 	p, ok := c.Music.Get(c.GuildID)
 	if !ok {
 		_ = c.Errorf("Nothing is currently playing.", nil)

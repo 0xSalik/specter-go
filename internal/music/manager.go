@@ -18,6 +18,10 @@ import (
 )
 
 var (
+	// ErrDisabled indicates the music module was turned off at startup via
+	// MUSIC_ENABLED=false. It is distinct from ErrNotReady: a disabled
+	// module will never become ready, and no Lavalink node is contacted.
+	ErrDisabled = errors.New("music module is disabled (MUSIC_ENABLED=false)")
 	// ErrNotReady indicates the Lavalink node is not connected yet.
 	ErrNotReady = errors.New("music backend (Lavalink) is not connected")
 	// ErrNoMatches indicates a query resolved to nothing playable.
@@ -42,6 +46,11 @@ type NodeConfig struct {
 type Manager struct {
 	session *discordgo.Session
 	cfg     NodeConfig
+	// disabled is set by NewDisabledManager: every operation short-circuits
+	// with ErrDisabled and Start never creates a disgolink client, so no
+	// voice handlers are registered with the session and no Lavalink
+	// connection is ever attempted.
+	disabled bool
 
 	mu   sync.RWMutex
 	link *disgolink.Client
@@ -62,10 +71,23 @@ func NewManager(session *discordgo.Session, cfg NodeConfig) *Manager {
 	return &Manager{session: session, cfg: cfg}
 }
 
+// NewDisabledManager constructs a Manager with the music module switched off
+// (MUSIC_ENABLED=false). It keeps Deps.Music non-nil so callers can safely
+// touch it, while guaranteeing the Lavalink client is never created.
+func NewDisabledManager(session *discordgo.Session) *Manager {
+	return &Manager{session: session, disabled: true}
+}
+
+// Enabled reports whether the music module is switched on.
+func (m *Manager) Enabled() bool { return m != nil && !m.disabled }
+
 // Start creates the disgolink client, connects to the Lavalink node, and wires
 // the Discord voice gateway events into disgolink. It blocks until the node
 // handshake completes or the context expires.
 func (m *Manager) Start(ctx context.Context, botUserID string) error {
+	if !m.Enabled() {
+		return ErrDisabled
+	}
 	uid, err := snowflake.Parse(botUserID)
 	if err != nil {
 		return err
@@ -107,8 +129,12 @@ func (m *Manager) Start(ctx context.Context, botUserID string) error {
 	return nil
 }
 
-// Ready reports whether the Lavalink node is connected and usable.
+// Ready reports whether the Lavalink node is connected and usable. A
+// disabled manager is never ready.
 func (m *Manager) Ready() bool {
+	if !m.Enabled() {
+		return false
+	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.node != nil && m.node.Status() == disgolink.StatusConnected
@@ -124,6 +150,9 @@ type LoadResult struct {
 // terms default to a YouTube search; URLs and explicit "xxsearch:" identifiers
 // are passed through so Spotify/SoundCloud/YouTube Music links all work.
 func (m *Manager) Load(ctx context.Context, query string) (LoadResult, error) {
+	if !m.Enabled() {
+		return LoadResult{}, ErrDisabled
+	}
 	m.mu.RLock()
 	node := m.node
 	m.mu.RUnlock()
@@ -177,6 +206,9 @@ func (m *Manager) Play(ctx context.Context, guildID, voiceChannelID, requester s
 // tail. It returns whether the first track started playing immediately and,
 // when queued, the 1-based queue position of the first added track.
 func (m *Manager) Add(ctx context.Context, guildID, voiceChannelID, requester string, tracks []lavalink.Track, atFront bool) (started bool, position int, err error) {
+	if !m.Enabled() {
+		return false, 0, ErrDisabled
+	}
 	if !m.Ready() {
 		return false, 0, ErrNotReady
 	}
@@ -259,6 +291,9 @@ func (m *Manager) lavaPlayer(guildID string) (*disgolink.Player, bool) {
 // Leave stops playback, destroys the Lavalink player, and disconnects from
 // voice, discarding the guild's queue state.
 func (m *Manager) Leave(guildID string) error {
+	if !m.Enabled() {
+		return ErrDisabled
+	}
 	v, ok := m.players.LoadAndDelete(guildID)
 	if !ok {
 		return ErrNoVoice
@@ -286,6 +321,9 @@ func (m *Manager) Leave(guildID string) error {
 
 // Shutdown destroys all players and disconnects every voice connection.
 func (m *Manager) Shutdown(ctx context.Context) {
+	if !m.Enabled() {
+		return
+	}
 	m.mu.RLock()
 	link := m.link
 	m.mu.RUnlock()

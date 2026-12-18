@@ -17,6 +17,10 @@ import (
 // ---- Music player page ----
 
 func (s *Server) handleMusicPlayerPage(w http.ResponseWriter, r *http.Request) {
+	if !s.musicEnabled {
+		http.NotFound(w, r)
+		return
+	}
 	gid := guildIDFrom(r)
 	sess := sessionFrom(r)
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -66,6 +70,10 @@ type stateJSON struct {
 }
 
 func (s *Server) handleMusicState(w http.ResponseWriter, r *http.Request) {
+	if !s.musicEnabled {
+		writeJSONError(w, http.StatusNotFound, "Music is disabled on this server.")
+		return
+	}
 	gid := guildIDFrom(r)
 	sess := sessionFrom(r)
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -74,6 +82,10 @@ func (s *Server) handleMusicState(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMusicControl(w http.ResponseWriter, r *http.Request) {
+	if !s.musicEnabled {
+		writeJSONError(w, http.StatusNotFound, "Music is disabled on this server.")
+		return
+	}
 	gid := guildIDFrom(r)
 	sess := sessionFrom(r)
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
@@ -192,6 +204,10 @@ func (s *Server) handleMusicControl(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSetDJRole(w http.ResponseWriter, r *http.Request) {
+	if !s.musicEnabled {
+		http.NotFound(w, r)
+		return
+	}
 	gid := guildIDFrom(r)
 	sess := sessionFrom(r)
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -224,7 +240,7 @@ func (s *Server) buildState(ctx context.Context, sess *queries.Session, guildID 
 		Volume:     100,
 		Queue:      []trackJSON{},
 	}
-	if s.music == nil {
+	if s.music == nil || !s.music.Enabled() {
 		return st
 	}
 	st.Ready = s.music.Ready()

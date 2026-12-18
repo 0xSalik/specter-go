@@ -48,9 +48,12 @@ var categories = []category{
 	}},
 }
 
-func helpCategoryChoices() []*discordgo.ApplicationCommandOptionChoice {
+func helpCategoryChoices(musicEnabled bool) []*discordgo.ApplicationCommandOptionChoice {
 	choices := make([]*discordgo.ApplicationCommandOptionChoice, 0, len(categories))
 	for _, cat := range categories {
+		if cat.Key == "music" && !musicEnabled {
+			continue
+		}
 		choices = append(choices, &discordgo.ApplicationCommandOptionChoice{Name: cat.Title, Value: cat.Key})
 	}
 	return choices
@@ -59,10 +62,20 @@ func helpCategoryChoices() []*discordgo.ApplicationCommandOptionChoice {
 func handleHelp(c *core.Context) {
 	selected := c.StringOpt("category", "")
 
+	// The music category does not exist when the module is disabled — hide
+	// it from the overview and reject a stale explicit selection.
+	if selected == "music" && !c.MusicEnabled() {
+		_ = c.Errorf("Music is disabled on this server by the administrator (MUSIC_ENABLED=false).", nil)
+		return
+	}
+
 	if selected == "" {
 		b := c.Embed().Title("Specter — Help").
 			Description("A professional administration and utility bot. Use `/help <category>` for command details.")
 		for _, cat := range categories {
+			if cat.Key == "music" && !c.MusicEnabled() {
+				continue
+			}
 			if c.GuildID != "" && c.Gate != nil {
 				if ok, _ := c.Gate.Check(c.Interaction, cat.Key, 0); !ok {
 					continue

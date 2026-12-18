@@ -24,6 +24,13 @@ type Config struct {
 	GuildJoinLogChannelID string // optional: channel where bot server joins/leaves are logged
 
 	// Lavalink (music backend).
+	//
+	// MusicEnabled=false completely disables the music module: the bot does
+	// not dial Lavalink, music slash commands are not registered with
+	// Discord, and the dashboard music player routes are not mounted. This
+	// is the supported way to run Specter on a low-memory host (e.g. 1 GB):
+	// the Lavalink JVM (typically ~1 GB heap) never starts.
+	MusicEnabled     bool
 	LavalinkAddress  string // host:port of the Lavalink node
 	LavalinkPassword string
 	LavalinkSecure   bool // true for wss/https
@@ -51,6 +58,14 @@ func Load() (*Config, error) {
 	v.SetDefault("LAVALINK_ADDRESS", "localhost:2333")
 	v.SetDefault("LAVALINK_PASSWORD", "youshallnotpass")
 	v.SetDefault("LAVALINK_SECURE", false)
+	// Music is ON by default for backwards compatibility with existing
+	// deployments. Set MUSIC_ENABLED=false to shut the module off entirely.
+	v.SetDefault("MUSIC_ENABLED", true)
+
+	musicEnabled, err := parseBoolEnv("MUSIC_ENABLED", v.GetString("MUSIC_ENABLED"), true)
+	if err != nil {
+		return nil, err
+	}
 
 	cfg := &Config{
 		DiscordToken:          v.GetString("DISCORD_TOKEN"),
@@ -65,6 +80,7 @@ func Load() (*Config, error) {
 		Environment:           v.GetString("ENVIRONMENT"),
 		DevGuildID:            v.GetString("DEV_GUILD_ID"),
 		GuildJoinLogChannelID: v.GetString("GUILD_JOIN_LOG_CHANNEL_ID"),
+		MusicEnabled:          musicEnabled,
 		LavalinkAddress:       v.GetString("LAVALINK_ADDRESS"),
 		LavalinkPassword:      v.GetString("LAVALINK_PASSWORD"),
 		LavalinkSecure:        v.GetBool("LAVALINK_SECURE"),
@@ -91,6 +107,23 @@ func (c *Config) validate() error {
 		return fmt.Errorf("DASHBOARD_SESSION_SECRET must be at least 32 characters")
 	}
 	return nil
+}
+
+// parseBoolEnv parses a boolean env value strictly, so a typo such as
+// MUSIC_ENABLED=flase fails fast at startup instead of silently enabling the
+// (memory-hungry) music module on a host that cannot afford it. An empty
+// value falls back to def (the value is unset).
+func parseBoolEnv(name, raw string, def bool) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return def, nil
+	case "true", "1", "yes", "on":
+		return true, nil
+	case "false", "0", "no", "off":
+		return false, nil
+	default:
+		return false, fmt.Errorf("%s must be a boolean (true/false, 1/0, yes/no, on/off), got %q", name, raw)
+	}
 }
 
 // IsDevelopment reports whether the bot runs in a development environment.

@@ -19,10 +19,13 @@ type pageData struct {
 	GuildID  string
 	Guild    *discordgo.Guild
 	Data     map[string]any
+	// MusicEnabled mirrors the server flag so templates can hide music UI
+	// (nav link, DJ-role group) when the module is disabled.
+	MusicEnabled bool
 }
 
 func (s *Server) base(r *http.Request, title string) pageData {
-	pd := pageData{Title: title, Data: map[string]any{}}
+	pd := pageData{Title: title, Data: map[string]any{}, MusicEnabled: s.musicEnabled}
 	if sess := sessionFrom(r); sess != nil {
 		pd.Username = sess.Username
 	}
@@ -265,7 +268,11 @@ func (s *Server) handleAccessPage(w http.ResponseWriter, r *http.Request) {
 	rules, _ := s.store.ListAllAccessRules(ctx, gid)
 	pd := s.base(r, "Access Control")
 	pd.Data["Rules"] = rules
-	pd.Data["Groups"] = []string{"moderation", "fun", "music", "levels", "user", "voice", "reactionroles", "settings", "system"}
+	groups := []string{"moderation", "fun", "levels", "user", "voice", "reactionroles", "settings", "system"}
+	if s.musicEnabled {
+		groups = []string{"moderation", "fun", "music", "levels", "user", "voice", "reactionroles", "settings", "system"}
+	}
+	pd.Data["Groups"] = groups
 	s.render(w, "access.html", pd)
 }
 

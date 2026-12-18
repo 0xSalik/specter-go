@@ -58,6 +58,13 @@ func NewContextForTest(d *Deps, i *discordgo.InteractionCreate) *Context { retur
 // Options exposes the flattened option slice (for tests).
 func (c *Context) Options() []*discordgo.ApplicationCommandInteractionDataOption { return c.options }
 
+// MusicEnabled reports whether the music module is switched on for this
+// process (MUSIC_ENABLED != false). Handlers use it to degrade cleanly when
+// the module is disabled and no Lavalink node is running.
+func (c *Context) MusicEnabled() bool {
+	return c.Music != nil && c.Music.Enabled()
+}
+
 // Embed returns a fresh builder pre-set to the guild's accent color.
 func (c *Context) Embed() *embed.EmbedBuilder {
 	return embed.New(c.Session, c.GuildID)

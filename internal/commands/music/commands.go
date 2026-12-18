@@ -40,6 +40,19 @@ func Register(r *core.Router) {
 	}})
 }
 
+// requireMusic is the first line of every music handler. Music commands are
+// not registered when the module is disabled, but a stale/globally-cached
+// command definition can still be invoked briefly after a deploy, and the
+// dashboard player shares these handlers' manager — so fail with a clear
+// message instead of a misleading "nothing playing".
+func requireMusic(c *core.Context) bool {
+	if c.MusicEnabled() {
+		return true
+	}
+	_ = c.Errorf("Music is disabled on this server by the administrator (MUSIC_ENABLED=false).", nil)
+	return false
+}
+
 // userVoiceChannel returns the voice channel ID the invoking user is in.
 func userVoiceChannel(c *core.Context) (string, error) {
 	if vs, err := c.Session.State.VoiceState(c.GuildID, c.UserID); err == nil && vs != nil && vs.ChannelID != "" {
@@ -58,6 +71,9 @@ func userVoiceChannel(c *core.Context) (string, error) {
 }
 
 func handlePlay(c *core.Context) {
+	if !requireMusic(c) {
+		return
+	}
 	query := strings.TrimSpace(c.StringOpt("query", ""))
 	if query == "" {
 		_ = c.Errorf("You must provide a search term or URL.", nil)
@@ -121,6 +137,9 @@ func handlePlay(c *core.Context) {
 }
 
 func handlePause(c *core.Context) {
+	if !requireMusic(c) {
+		return
+	}
 	p, ok := c.Music.Get(c.GuildID)
 	if !ok {
 		_ = c.Errorf("Nothing is currently playing.", nil)
@@ -141,6 +160,9 @@ func handlePause(c *core.Context) {
 }
 
 func handleResume(c *core.Context) {
+	if !requireMusic(c) {
+		return
+	}
 	p, ok := c.Music.Get(c.GuildID)
 	if !ok {
 		_ = c.Errorf("Playback is not paused.", nil)
@@ -161,6 +183,9 @@ func handleResume(c *core.Context) {
 }
 
 func handleSkip(c *core.Context) {
+	if !requireMusic(c) {
+		return
+	}
 	p, ok := c.Music.Get(c.GuildID)
 	if !ok {
 		_ = c.Errorf("Nothing is currently playing.", nil)
@@ -185,6 +210,9 @@ func handleSkip(c *core.Context) {
 }
 
 func handleStop(c *core.Context) {
+	if !requireMusic(c) {
+		return
+	}
 	p, ok := c.Music.Get(c.GuildID)
 	if !ok {
 		_ = c.Errorf("Nothing is currently playing.", nil)
@@ -200,6 +228,9 @@ func handleStop(c *core.Context) {
 }
 
 func handleLeave(c *core.Context) {
+	if !requireMusic(c) {
+		return
+	}
 	if err := c.Music.Leave(c.GuildID); err != nil {
 		_ = c.Errorf("I'm not connected to a voice channel.", nil)
 		return
@@ -208,6 +239,9 @@ func handleLeave(c *core.Context) {
 }
 
 func handleVolume(c *core.Context) {
+	if !requireMusic(c) {
+		return
+	}
 	level := c.IntOpt("level", 0)
 	p, ok := c.Music.Get(c.GuildID)
 	if !ok {
