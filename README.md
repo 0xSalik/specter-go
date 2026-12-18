@@ -58,7 +58,7 @@ The process is intentionally monolithic. A community bot is not a high-throughpu
 
 ### Startup sequence
 
-On boot the bot: loads config from environment/`.env`, opens a pooled PostgreSQL connection, applies embedded SQL migrations idempotently, constructs the shared dependency container, registers commands and event handlers, opens the Discord session, performs bulk slash-command registration, dials Lavalink (with retry/backoff so the music node can come up independently), and starts the dashboard HTTP server. Shutdown is the reverse, gated on context timeouts.
+On boot the bot: loads config from environment/`.env`, opens a pooled PostgreSQL connection, applies embedded SQL migrations idempotently, constructs the shared dependency container, registers commands and event handlers, opens the Discord session, performs bulk slash-command registration, dials Lavalink (with retry/backoff so the music node can come up independently; skipped entirely when `MUSIC_ENABLED=false`), and starts the dashboard HTTP server. Shutdown is the reverse, gated on context timeouts.
 
 ### Command framework
 
@@ -192,7 +192,20 @@ GUILD_JOIN_LOG_CHANNEL_ID=
 
 ## Running
 
-### Docker Compose (recommended)
+### One-click deploy script (recommended for a fresh server)
+
+`deploy.sh` installs Docker + Compose if missing, creates a swap file on small Linux hosts, generates `.env` secrets, validates config, builds/pulls with retries, waits for the dashboard health check, and dumps container logs automatically if anything fails. It is idempotent — re-running it is the update path.
+
+```bash
+git clone <your-repo-url> specter && cd specter
+./deploy.sh            # prompts for Discord credentials on a TTY
+./deploy.sh check      # read-only preflight (OS, RAM, Docker, .env, port)
+./deploy.sh logs       # tail logs · ./deploy.sh status · ./deploy.sh down
+```
+
+Music mode is auto-selected from total RAM (≤ 2 GB → **off**, > 2 GB → on) and can be forced with `--with-music` / `--no-music`. Other useful flags: `--port`, `--domain example.com` (sets the HTTPS redirect URI), `-y` for unattended runs with secrets via environment variables, and `--dry-run` to preview the plan. On a 1 GB Oracle VM the script therefore deploys bot + dashboard + Postgres only — no Lavalink JVM.
+
+### Docker Compose (manual)
 
 The whole stack — bot + dashboard, PostgreSQL, and (with `--profile music`) Lavalink — comes up from one command. On a host with Docker Engine and the Compose v2 plugin:
 

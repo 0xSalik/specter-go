@@ -22,6 +22,8 @@ LICENSE
 docker-compose.yml
 .dockerignore
 Dockerfile
+deploy.sh
+.deploy.lock
 
 # Test caches
 *.test
