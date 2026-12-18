@@ -35,9 +35,9 @@ func Register(r *core.Router) {
 		Options: []*discordgo.ApplicationCommandOption{{Type: discordgo.ApplicationCommandOptionString, Name: "text", Description: "Text", Required: true}},
 	}})
 	r.Register(core.Command{Group: group, Handler: handleTweet, Def: &discordgo.ApplicationCommand{
-		Name: "tweet", Description: "Generate a fake tweet image",
+		Name: "tweet", Description: "Generate a fake tweet image as a tagged user",
 		Options: []*discordgo.ApplicationCommandOption{
-			{Type: discordgo.ApplicationCommandOptionString, Name: "username", Description: "Display name", Required: true},
+			{Type: discordgo.ApplicationCommandOptionUser, Name: "user", Description: "User to tweet as", Required: true},
 			{Type: discordgo.ApplicationCommandOptionString, Name: "text", Description: "Tweet text", Required: true},
 		},
 	}})
