@@ -40,6 +40,9 @@ services:
       DASHBOARD_PORT: 8080
       DASHBOARD_SESSION_SECRET: ${DASHBOARD_SESSION_SECRET}
       YTDLP_PATH: yt-dlp
+      # Set only when the host var is set (see volumes below): the cookies
+      # file is mounted into the container at this fixed path.
+      YTDLP_COOKIES_FILE: ${YTDLP_COOKIES_FILE:+/run/specter/yt-cookies.txt}
       LAVALINK_PASSWORD: ${LAVALINK_PASSWORD:-youshallnotpass}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       ENVIRONMENT: ${ENVIRONMENT:-production}
@@ -48,6 +51,12 @@ services:
     # Hard cap so one runaway container cannot starve the host. Raise via
     # SPECTER_MEM_LIMIT in .env on larger machines.
     mem_limit: ${SPECTER_MEM_LIMIT:-512m}
+    volumes:
+      # Optional yt-dlp cookies.txt for YouTube downloads from cloud IPs
+      # (see .env.example). When YTDLP_COOKIES_FILE is unset the bot ignores
+      # this mount entirely (Docker may create ./yt-cookies.txt as an empty
+      # directory on first up; replace it with a real file to enable).
+      - "${YTDLP_COOKIES_FILE:-./yt-cookies.txt}:/run/specter/yt-cookies.txt:ro"
     depends_on:
       postgres:
         condition: service_healthy
