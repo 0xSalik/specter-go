@@ -1,5 +1,11 @@
 # ---- Build stage ----
-FROM golang:1.26-alpine AS builder
+# --platform=$BUILDPLATFORM + GOARCH=$TARGETARCH lets this stage compile
+# natively on the build host (e.g. an ARM laptop) while producing a binary
+# for the target platform (e.g. linux/amd64 on a VPS), instead of running
+# the whole builder under slow CPU emulation.
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
+
+ARG TARGETARCH
 
 RUN apk add --no-cache git
 
@@ -13,7 +19,7 @@ COPY . .
 
 # Migrations are embedded into the binary via go:embed, so the runtime image
 # does not need a separate migrations directory.
-RUN CGO_ENABLED=0 GOOS=linux go build \
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build \
     -ldflags="-w -s -X main.version=docker" \
     -o /specter ./cmd/specter
 

@@ -18,6 +18,9 @@
 services:
   specter:
     build: .
+    # Named image so an externally built+loaded image (docker save/load
+    # from a faster machine) can be deployed with `docker compose up -d --no-build`.
+    image: specter:latest
     restart: unless-stopped
     ports:
       - "${DASHBOARD_HOST_PORT:-8080}:8080"
