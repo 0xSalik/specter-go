@@ -122,7 +122,7 @@ func registerCommands(r *core.Router, musicEnabled bool) {
 	cmdfun.Register(r)
 	cmduser.Register(r)
 	cmdsystem.Register(r, musicEnabled)
-	cmdutils.Register(r)
+	cmdutils.Register(r, musicEnabled)
 	cmdserver.Register(r)
 }
 

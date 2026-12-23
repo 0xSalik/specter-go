@@ -16,10 +16,11 @@ import (
 
 const group = "system"
 
-// Register wires /setup and /modlogs into the router.
-func Register(r *core.Router) {
+// Register wires /setup, /modlogs and /access into the router.
+func Register(r *core.Router, musicEnabled bool) {
 	registerSetup(r)
 	registerModlogs(r)
+	registerAccess(r, musicEnabled)
 }
 
 func registerSetup(r *core.Router) {

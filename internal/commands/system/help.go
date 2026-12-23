@@ -44,7 +44,7 @@ var categories = []category{
 	}},
 	{Key: "system", Title: "System", Description: "Bot configuration and utilities.", Commands: map[string]string{
 		"/afk": "Set AFK", "/help": "This menu", "/translate": "Translate text",
-		"/setup": "Configure Specter", "/modlogs": "Configure log routing",
+		"/setup": "Configure Specter", "/modlogs": "Configure log routing", "/access": "Manage command access rules",
 	}},
 }
 
