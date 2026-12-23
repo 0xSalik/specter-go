@@ -38,6 +38,17 @@ func TestAccessCommandRegistration(t *testing.T) {
 			for _, o := range access.Options {
 				subs[o.Name] = o
 				assert.Equal(t, discordgo.ApplicationCommandOptionSubCommand, o.Type, "option %s", o.Name)
+				// Discord rejects registrations where a required option
+				// follows an optional one (50035) — caught live against
+				// the real API, now guarded here.
+				seenOptional := false
+				for _, sub := range o.Options {
+					if sub.Required {
+						assert.False(t, seenOptional, "subcommand %s: required option %q after optional", o.Name, sub.Name)
+					} else {
+						seenOptional = true
+					}
+				}
 			}
 			for _, want := range []string{"list", "set", "remove"} {
 				assert.Contains(t, subs, want)

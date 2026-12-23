@@ -58,8 +58,11 @@ func registerAccess(r *core.Router, musicEnabled bool) {
 			Options: []*discordgo.ApplicationCommandOption{
 				{Type: discordgo.ApplicationCommandOptionSubCommand, Name: "list", Description: "List access rules",
 					Options: []*discordgo.ApplicationCommandOption{groupOpt(false)}},
+				// NOTE: required options must precede optional ones or Discord
+				// rejects the whole command registration (50035). So allowed
+				// (required) comes before role/user (optional).
 				{Type: discordgo.ApplicationCommandOptionSubCommand, Name: "set", Description: "Allow or deny a role/user for a command group",
-					Options: []*discordgo.ApplicationCommandOption{groupOpt(true), roleOpt, userOpt, allowedOpt}},
+					Options: []*discordgo.ApplicationCommandOption{groupOpt(true), allowedOpt, roleOpt, userOpt}},
 				{Type: discordgo.ApplicationCommandOptionSubCommand, Name: "remove", Description: "Remove an access rule",
 					Options: []*discordgo.ApplicationCommandOption{groupOpt(true), roleOpt, userOpt}},
 			},
