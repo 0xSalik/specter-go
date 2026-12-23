@@ -29,13 +29,19 @@ func (h *Handlers) onChannelDelete(s *discordgo.Session, c *discordgo.ChannelDel
 }
 
 func (h *Handlers) onChannelUpdate(s *discordgo.Session, c *discordgo.ChannelUpdate) {
-	if c.GuildID == "" {
+	if c.GuildID == "" || c.Channel == nil {
 		return
 	}
-	h.deps.Modlog.Log(s, modlog.ModLogEvent{
-		GuildID: c.GuildID, EventType: modlog.EventChannelUpdate, ActorID: "System",
-		Extra: map[string]string{"Action": "Updated", "Channel": c.Name}, Timestamp: time.Now(),
-	})
+	// Snapshot before/after: discordgo's stateful session populates
+	// BeforeUpdate with the pre-edit channel. Updates are coalesced per
+	// guild (see channel_update.go) so a channel drag produces one log
+	// line instead of one per shifted channel.
+	after := *c.Channel
+	before := after
+	if c.BeforeUpdate != nil {
+		before = *c.BeforeUpdate
+	}
+	h.channelUpdates.add(c.GuildID, &before, &after)
 }
 
 func (h *Handlers) onGuildUpdate(s *discordgo.Session, g *discordgo.GuildUpdate) {

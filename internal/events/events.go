@@ -10,12 +10,15 @@ import (
 
 // Handlers bundles the dependency container for event callbacks.
 type Handlers struct {
-	deps *core.Deps
+	deps           *core.Deps
+	session        *discordgo.Session
+	channelUpdates *channelUpdateCollector
 }
 
 // Register attaches all event handlers to the session.
 func Register(s *discordgo.Session, deps *core.Deps) *Handlers {
-	h := &Handlers{deps: deps}
+	h := &Handlers{deps: deps, session: s}
+	h.channelUpdates = newChannelUpdateCollector(channelUpdateDebounce, h.flushChannelUpdates)
 
 	s.AddHandler(h.onGuildCreate)
 	s.AddHandler(h.onGuildDelete)
