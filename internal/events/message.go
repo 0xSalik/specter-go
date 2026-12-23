@@ -177,8 +177,16 @@ func (h *Handlers) onMessageUpdate(s *discordgo.Session, m *discordgo.MessageUpd
 
 	extra := map[string]string{
 		"Channel": "<#" + m.ChannelID + ">",
-		"Before":  orNone(truncate(before, 500), cached == nil),
-		"After":   orEmpty(truncate(m.Content, 500)),
+	}
+	if cached == nil {
+		// Original content is gone, so a diff is impossible; show the
+		// current text (truncated) and say so.
+		extra["Before"] = "*Not cached (sent before Specter started or evicted).*"
+		extra["After"] = orEmpty(truncate(m.Content, 500))
+	} else {
+		// A proper +/- diff makes small edits inside long messages easy
+		// to spot, unlike full before/after dumps with ellipses.
+		extra["Diff"] = modlog.MessageDiff(before, m.Content)
 	}
 	if removedAttachments > 0 {
 		extra["Attachments Removed"] = fmt.Sprintf("%d", removedAttachments)
@@ -240,18 +248,6 @@ func humanizeBytes(n int) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
-}
-
-// orNone returns a placeholder when the value is empty, distinguishing an empty
-// edit from an uncached original.
-func orNone(s string, uncached bool) string {
-	if s != "" {
-		return s
-	}
-	if uncached {
-		return "*Not cached*"
-	}
-	return "*(no text content)*"
 }
 
 func orEmpty(s string) string {
